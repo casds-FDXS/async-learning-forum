@@ -1,0 +1,193 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 协作学习论坛 - 帖子详情</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="index.html">AI 协作学习论坛</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="切换导航">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav">
+                    <li class="nav-item">
+                        <a class="nav-link" href="index.html" data-page="index">首页</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="boards.html" data-page="boards">板块列表</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="create.html" data-page="create">发布帖子</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <main class="container post-page py-5">
+        <section class="post-workspace-hero mb-4">
+            <div>
+                <p class="section-kicker mb-2">Discussion Workspace</p>
+                <h1 class="display-6 mb-2">讨论工作台</h1>
+                <p class="hero-subtitle mb-0">左侧沉浸阅读讨论，右侧按需召唤智能体；想法打磨区单独保留，避免个人思考和公共评论混在一起。</p>
+            </div>
+            <div class="hero-pills">
+                <span>定向评论</span>
+                <span>@ 智能体</span>
+                <span>三类协同</span>
+                <span>苏格拉底追问</span>
+            </div>
+        </section>
+
+        <div class="post-shell">
+            <section class="discussion-column">
+                <article id="post-detail" class="card modern-card mb-4"></article>
+
+                <section class="card modern-card mb-4">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                            <div>
+                                <p class="section-kicker mb-1">Thread</p>
+                                <h2 class="h5 mb-0">回复列表 (<span id="comment-count">0</span>)</h2>
+                            </div>
+                            <span id="selection-hint" class="selection-hint d-none">已开启定向选择，未勾选时默认分析全部评论</span>
+                        </div>
+                        <div id="comments-list"></div>
+                        <div id="empty-comments" class="text-center py-5" style="display: none;">
+                            <p class="text-muted mb-0">暂无回复，快来发表第一条评论吧。</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card modern-card">
+                    <div class="card-body">
+                        <p class="section-kicker mb-1">Join In</p>
+                        <h2 class="h5 mb-3">发表评论</h2>
+                        <form id="comment-form">
+                            <div class="mb-3">
+                                <label for="comment-author" class="form-label">昵称 <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="comment-author" placeholder="请输入你的昵称" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="comment-content" class="form-label">回复内容 <span class="text-danger">*</span></label>
+                                <textarea class="form-control" id="comment-content" rows="4" placeholder="输入 @专家、@答疑、@学生 可以直接召唤智能体" required></textarea>
+                                <div class="form-text">若一条评论同时包含多个 @，当前版本只处理第一个命中的智能体。</div>
+                            </div>
+                            <button type="submit" id="comment-submit" class="btn btn-primary">发布回复</button>
+                        </form>
+                    </div>
+                </section>
+            </section>
+
+            <aside class="assistant-column">
+                <section class="card modern-card ai-console-card">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                            <div>
+                                <p class="section-kicker mb-1">AI Copilot</p>
+                                <h2 class="h5 mb-1">智能体协助</h2>
+                                <p class="text-muted small mb-0">先打开协助，再勾选评论或输入问题。未勾选时默认基于全部讨论回答。</p>
+                            </div>
+                            <button id="assist-toggle" class="btn btn-primary btn-sm" type="button" aria-expanded="false">
+                                打开
+                            </button>
+                        </div>
+
+                        <div id="assist-panel" class="ai-assist-panel" aria-hidden="true">
+                            <label for="ai-question" class="form-label">定向问题（可选）</label>
+                            <textarea class="form-control" id="ai-question" rows="3" placeholder="例如：请分析我勾选的两条评论，指出分歧点和可改进方向。"></textarea>
+                            <div class="form-text mb-3">勾选评论后，智能体会优先围绕选中的对话回答；未勾选时默认分析全部评论。</div>
+
+                            <div class="assist-setting mb-3">
+                                <div>
+                                    <strong>阶段触发</strong>
+                                    <p class="mb-0 text-muted small">连续两位不同同学发言后，自动邀请学生讨论智能体自然加入。</p>
+                                </div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="auto-student-trigger" checked>
+                                </div>
+                            </div>
+
+                            <div class="agent-toolbar">
+                                <button id="ai-student" class="agent-action agent-student" data-agent="student_participant" type="button">
+                                    <span>STUDENT</span>
+                                    学生讨论
+                                </button>
+                                <button id="ai-expert" class="agent-action agent-expert" data-agent="expert_evaluator" type="button">
+                                    <span>EXPERT</span>
+                                    专家评估
+                                </button>
+                                <button id="ai-qa" class="agent-action agent-qa" data-agent="qa_tutor" type="button">
+                                    <span>Q&amp;A</span>
+                                    答疑澄清
+                                </button>
+                                <button id="ai-parallel" class="agent-action agent-parallel" type="button">
+                                    <span>QUEUE</span>
+                                    三类协同
+                                </button>
+                            </div>
+                            <div id="parallel-status" class="small text-muted mt-3" aria-live="polite"></div>
+
+                            <button id="assist-close" class="btn btn-sm btn-outline-secondary w-100 mt-3" type="button">收起协助面板</button>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+        </div>
+
+        <section class="card modern-card socratic-lab mt-4">
+            <div class="card-body">
+                <div class="row g-4 align-items-stretch">
+                    <div class="col-lg-5">
+                        <p class="section-kicker mb-1">Socratic Lab</p>
+                        <h2 class="h4 mb-2">想法打磨与思考区</h2>
+                        <p class="text-muted">这里是独立的个人思考窗口，调用 /api/ai/preview，不会把每一次追问写入公共评论区。刷新页面后内容会消失，这是原型阶段的私有预览设计。</p>
+                        <label for="socratic-idea" class="form-label">把还没成型的想法写在这里</label>
+                        <textarea class="form-control" id="socratic-idea" rows="6" placeholder="例如：我觉得协作学习的关键是观点碰撞，但不知道怎么论证。"></textarea>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <button type="button" id="ai-socratic" class="btn btn-success">开始追问</button>
+                            <button type="button" id="socratic-clear" class="btn btn-outline-secondary">清空对话</button>
+                        </div>
+                    </div>
+                    <div class="col-lg-7">
+                        <div class="socratic-chat">
+                            <div class="socratic-chat-header">
+                                <div>
+                                    <strong>苏格拉底对话窗口</strong>
+                                    <p class="text-muted small mb-0">AI 会复述核心想法，再用问题推动你补充依据，而不是直接替你写最终答案。</p>
+                                </div>
+                                <span class="badge bg-success">SOCRATIC</span>
+                            </div>
+                            <div id="socratic-thread" class="socratic-thread">
+                                <div class="socratic-empty">
+                                    <strong>还没有对话。</strong>
+                                    <span>写下想法后点击“开始追问”，这里会保留本页中的多轮追问记录。</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer mt-auto py-4 bg-light">
+        <div class="container text-center text-muted">
+            <p>&copy; 2024 AI 协作学习论坛</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="assets/js/config.js"></script>
+    <script src="assets/js/mock.js"></script>
+    <script src="assets/js/api.js"></script>
+    <script src="assets/js/common.js"></script>
+    <script src="assets/js/post.js"></script>
+</body>
+</html>
