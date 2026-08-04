@@ -17,7 +17,7 @@ class SimpleCorsMiddleware:
         else:
             response = self.get_response(request)
 
-        allow_all = os.getenv("CORS_ALLOW_ALL_ORIGINS", "true").lower() == "true"
+        allow_all = os.getenv("CORS_ALLOW_ALL_ORIGINS", "false").lower() == "true"
         allowed_origins = {
             origin.strip()
             for origin in os.getenv(
@@ -39,5 +39,4 @@ class SimpleCorsMiddleware:
             "Accept, Accept-Encoding, Authorization, Content-Type, DNT, Origin, "
             "User-Agent, X-CSRFToken, X-Requested-With, X-Admin-Token"
         )
-        response["Access-Control-Allow-Credentials"] = "true"
         return response

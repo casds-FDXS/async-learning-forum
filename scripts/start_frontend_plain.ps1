@@ -1,6 +1,6 @@
 param(
     [string]$PythonCommand = "python",
-    [string]$BindHost = "0.0.0.0",
+    [string]$BindHost = "127.0.0.1",
     [int]$Port = 5500,
     [string]$BackendApiBase = "http://127.0.0.1:8080/api"
 )

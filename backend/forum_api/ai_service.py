@@ -138,7 +138,7 @@ def call_deepseek(prompt: str) -> str:
             else:
                 content = _call_with_urllib(endpoint, headers, payload)
         except AIServiceError:
-            if os.getenv("AI_ALLOW_MOCK_FALLBACK", "true").lower() == "true":
+            if os.getenv("AI_ALLOW_MOCK_FALLBACK", "false").lower() == "true":
                 return _mock_ai_response(prompt, "真实 DeepSeek API 调用失败，已自动切换为模拟回复")
             raise
         finally:

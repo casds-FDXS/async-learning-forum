@@ -4,6 +4,9 @@ import json
 import hmac
 import os
 import re
+import threading
+import time
+from collections import defaultdict, deque
 from typing import Callable
 
 from django.http import HttpRequest
@@ -39,6 +42,14 @@ MENTION_AGENT_MAP = (
 )
 MAX_SELECTED_COMMENT_IDS = 20
 MAX_AI_QUESTION_LENGTH = 2000
+MAX_REQUEST_BODY_BYTES = int(os.getenv("MAX_REQUEST_BODY_BYTES", "16384"))
+RATE_LIMIT_LOCK = threading.RLock()
+RATE_LIMIT_EVENTS: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+TRUSTED_PROXY_IPS = {
+    address.strip()
+    for address in os.getenv("TRUSTED_PROXY_IPS", "127.0.0.1,::1").split(",")
+    if address.strip()
+}
 AI_META_SPEECH_PATTERN = re.compile(
     r"(从[^。！？!?；;\n]{0,50}(?:角度|视角|立场)"
     r"|站在[^。！？!?；;\n]{0,50}(?:角度|视角|立场)"
@@ -79,6 +90,8 @@ def _read_int_list(value, field_name: str) -> list[int]:
 
 
 def _read_json_body(request: HttpRequest) -> dict:
+    if len(request.body) > MAX_REQUEST_BODY_BYTES:
+        raise StorageValidationError("请求体过大")
     if not request.body:
         return {}
     try:
@@ -88,6 +101,23 @@ def _read_json_body(request: HttpRequest) -> dict:
     if not isinstance(payload, dict):
         raise StorageValidationError("请求体必须是 JSON 对象")
     return payload
+
+
+def _enforce_rate_limit(request: HttpRequest, bucket: str, limit: int, window_seconds: int) -> None:
+    """Apply a small in-memory guard for the demo's anonymous write endpoints."""
+    client_ip = request.META.get("REMOTE_ADDR", "unknown")
+    forwarded_for = request.headers.get("X-Forwarded-For", "")
+    if client_ip in TRUSTED_PROXY_IPS and forwarded_for:
+        client_ip = forwarded_for.split(",", 1)[0].strip() or client_ip
+    now = time.monotonic()
+    key = (bucket, client_ip)
+    with RATE_LIMIT_LOCK:
+        events = RATE_LIMIT_EVENTS[key]
+        while events and now - events[0] >= window_seconds:
+            events.popleft()
+        if len(events) >= limit:
+            raise PermissionError("请求过于频繁，请稍后再试")
+        events.append(now)
 
 
 def _get_admin_token() -> str:
@@ -103,7 +133,10 @@ def _validate_admin_token(request: HttpRequest) -> None:
         raise PermissionError("管理员口令错误或缺失")
 
 
-def api_view(methods: list[str]) -> Callable:
+def api_view(
+    methods: list[str],
+    rate_limit: tuple[str, int, int] | None = None,
+) -> Callable:
     def decorator(func: Callable) -> Callable:
         @csrf_exempt
         def wrapper(request: HttpRequest, *args, **kwargs):
@@ -112,6 +145,8 @@ def api_view(methods: list[str]) -> Callable:
             if request.method not in methods:
                 return error("请求方法错误", status=405)
             try:
+                if rate_limit is not None:
+                    _enforce_rate_limit(request, *rate_limit)
                 return func(request, *args, **kwargs)
             except StorageValidationError as exc:
                 return error(str(exc), status=400)
@@ -138,6 +173,7 @@ def admin_api_view(methods: list[str]) -> Callable:
         @api_view(methods)
         def wrapper(request: HttpRequest, *args, **kwargs):
             _validate_admin_token(request)
+            _enforce_rate_limit(request, "admin", 60, 600)
             return func(request, *args, **kwargs)
 
         return wrapper
@@ -201,14 +237,14 @@ def get_post_detail_view(_request: HttpRequest, post_id: int):
     return success(post)
 
 
-@api_view(["POST"])
+@api_view(["POST"], rate_limit=("write", 30, 600))
 def create_post_view(request: HttpRequest):
     payload = _read_json_body(request)
     new_post = create_post(payload)
     return success({"id": new_post["id"]}, status=201)
 
 
-@api_view(["POST"])
+@api_view(["POST"], rate_limit=("write", 30, 600))
 def create_comment_view(request: HttpRequest, post_id: int):
     payload = _read_json_body(request)
     comment = create_comment(post_id, payload)
@@ -272,7 +308,7 @@ def _build_ai_result(payload: dict) -> dict:
     }
 
 
-@api_view(["POST"])
+@api_view(["POST"], rate_limit=("ai", 12, 600))
 def generate_ai_view(request: HttpRequest):
     payload = _read_json_body(request)
     result = _build_ai_result(payload)
@@ -285,7 +321,7 @@ def generate_ai_view(request: HttpRequest):
     return success(ai_comment, status=201)
 
 
-@api_view(["POST"])
+@api_view(["POST"], rate_limit=("ai", 12, 600))
 def preview_ai_view(request: HttpRequest):
     payload = _read_json_body(request)
     result = _build_ai_result(payload)

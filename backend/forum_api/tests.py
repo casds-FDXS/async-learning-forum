@@ -5,13 +5,15 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from django.test import Client, TestCase
+from django.test import Client, RequestFactory, TestCase
 
 from . import storage_service
+from . import views
 
 
 class ForumApiSmokeTests(TestCase):
     def setUp(self):
+        views.RATE_LIMIT_EVENTS.clear()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.temp_data_file = Path(self.temp_dir.name) / "data.json"
         self.data_file_patcher = mock.patch("forum_api.storage_service.DATA_FILE", self.temp_data_file)
@@ -93,6 +95,23 @@ class ForumApiSmokeTests(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(payload["success"])
         self.assertIn("title 不能超过", payload["message"])
+
+    def test_create_post_rejects_oversized_request_body(self):
+        resp = self.client.post(
+            "/api/posts",
+            data=json.dumps(
+                {
+                    "title": "测试帖子",
+                    "author": "测试用户",
+                    "boardId": 1,
+                    "content": "测" * 17000,
+                }
+            ),
+            content_type="application/json",
+        )
+        payload = json.loads(resp.content)
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("请求体过大", payload["message"])
 
     @mock.patch("forum_api.views.call_deepseek", return_value="这是AI测试回复")
     def test_generate_ai_success(self, mock_call):
@@ -351,6 +370,50 @@ class ForumApiSmokeTests(TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         self.assertIn("x-admin-token", resp["Access-Control-Allow-Headers"].lower())
+
+    def test_cors_does_not_allow_an_untrusted_origin(self):
+        resp = self.client.options(
+            "/api/boards",
+            HTTP_ORIGIN="https://untrusted.example",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+        )
+        self.assertNotEqual(resp.get("Access-Control-Allow-Origin"), "*")
+        self.assertNotEqual(resp.get("Access-Control-Allow-Origin"), "https://untrusted.example")
+
+    def test_rate_limiter_rejects_a_burst(self):
+        request = RequestFactory().post("/api/posts")
+        views._enforce_rate_limit(request, "test", 2, 60)
+        views._enforce_rate_limit(request, "test", 2, 60)
+        with self.assertRaises(PermissionError):
+            views._enforce_rate_limit(request, "test", 2, 60)
+
+    def test_rate_limiter_separates_clients_forwarded_by_local_proxy(self):
+        factory = RequestFactory()
+        first_client = factory.post(
+            "/api/posts",
+            REMOTE_ADDR="127.0.0.1",
+            HTTP_X_FORWARDED_FOR="192.0.2.10",
+        )
+        second_client = factory.post(
+            "/api/posts",
+            REMOTE_ADDR="127.0.0.1",
+            HTTP_X_FORWARDED_FOR="192.0.2.11",
+        )
+        views._enforce_rate_limit(first_client, "test", 1, 60)
+        views._enforce_rate_limit(second_client, "test", 1, 60)
+        with self.assertRaises(PermissionError):
+            views._enforce_rate_limit(first_client, "test", 1, 60)
+
+    def test_invalid_admin_requests_do_not_consume_admin_quota(self):
+        with mock.patch.dict("os.environ", {"ADMIN_ACCESS_TOKEN": "test-admin-token"}, clear=False):
+            unauthorized = self.client.get("/api/admin/overview")
+            authorized = self.client.get("/api/admin/overview", HTTP_X_ADMIN_TOKEN="test-admin-token")
+        self.assertEqual(unauthorized.status_code, 401)
+        self.assertEqual(authorized.status_code, 200)
+
+    def test_security_middleware_sets_referrer_policy(self):
+        resp = self.client.get("/api/ping")
+        self.assertEqual(resp["Referrer-Policy"], "same-origin")
 
     def test_admin_overview_with_token(self):
         with mock.patch.dict("os.environ", {"ADMIN_ACCESS_TOKEN": "test-admin-token"}, clear=False):

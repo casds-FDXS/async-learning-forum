@@ -1,18 +1,8 @@
-# Publication Gate
+# Publication Checklist
 
-## 当前仓库状态
+This repository is a source-only public release.
 
-Private。
-
-## 公开前必须完成
-
-- [ ] 轮换并移除真实 API Key 与管理员凭据；确认 Git 历史不含凭据。
-- [ ] 排除 SQLite、JSON 状态数据、用户账户、帖子、评论和实验数据。
-- [ ] 在干净的 `ai_forum` 环境完成前后端联合启动与测试。
-- [ ] 确认许可证和示例数据的可再分发性。
-
-## 当前阻塞项
-
-真实数据分类、完整启动验证和许可证确认尚未完成。
-
-仅在项目所有者明确确认后，才可将仓库改为 Public。
+- Runtime `.env` files, SQLite databases, JSON state, logs, reports, virtual environments, and editor data are ignored.
+- The sample environment contains no credentials and defaults to local-only, non-debug operation.
+- Run the local validation commands in the README before committing a release.
+- Confirm that the `validation` GitHub Actions workflow is green for the exact commit to be published before changing repository visibility.

@@ -1,4 +1,5 @@
 backend/.env
+backend/.venv/
 *.env
 *.env.*
 !*.env.example
